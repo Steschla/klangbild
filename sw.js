@@ -2,7 +2,7 @@
 // Damit lässt sich Klangbild als App installieren und startet auch ohne WLAN.
 // Erst Netz, bei Fehler der Speicher. Fremde Adressen (Google Fonts) werden nicht angefasst.
 // WICHTIG: Bei jeder neuen Fassung die Nummer in CACHE hochzählen.
-var CACHE = "klangbild-v3";
+var CACHE = "klangbild-v4";
 var FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png",
              "./icon-maskable-192.png", "./icon-maskable-512.png"];
 

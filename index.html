@@ -64,6 +64,50 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   #main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1.2fr) minmax(0,1fr)}
   #right{grid-column:1 / -1}
 }
+.einst{display:contents}
+
+/* ---------- Handy im Hochformat: alles untereinander, die Seite scrollt ---------- */
+@media (max-width:600px){
+  html,body{height:auto;min-height:100%}
+  body{overflow-x:hidden;overflow-y:auto}
+  #app{display:flex;flex-direction:column;height:auto;gap:8px;
+    padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+  header{gap:6px}
+  h1{font-size:15px;letter-spacing:.2em}
+  button{font-size:13px;min-height:40px;padding:0 10px}
+  .einst{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+  .kal{font-size:12px;padding-left:8px;min-height:40px}
+  .kt{font-size:0}.kt::after{content:"Kal.";font-size:12px}
+  .kal b{min-width:46px}
+  #main{display:flex;flex-direction:column;gap:8px}
+  #main>.card:nth-child(1){height:min(90vw,340px)}
+  #main>.card:nth-child(2){height:250px}
+  #right{display:block}
+  #stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .st b{font-size:20px}
+  #histBox{height:190px}
+  #app>.card:last-child{height:230px;flex:none}
+  #overlay p{font-size:15px}
+  #go{font-size:17px;padding:0 22px}
+}
+
+/* ---------- Handy im Querformat: Tablet-Ansicht, kompakter, die Seite scrollt ---------- */
+@media (orientation:landscape) and (max-height:500px){
+  html,body{height:auto;min-height:100%}
+  body{overflow-x:hidden;overflow-y:auto}
+  #app{grid-template-rows:auto auto auto;height:auto;gap:8px}
+  h1{font-size:15px}
+  button{font-size:13px;min-height:38px;padding:0 9px}
+  .kal{min-height:38px;font-size:12px}
+  .kt{font-size:0}.kt::after{content:"Kal.";font-size:12px}
+  #main{height:max(280px,calc(100vh - 66px))}
+  #stats{gap:4px;padding:28px 8px 4px}
+  .st{padding:3px 6px}
+  .st span{font-size:9px;letter-spacing:.06em}
+  .st b{font-size:16px}
+  .st small{font-size:10px}
+  #app>.card:last-child{height:220px}
+}
 @media (prefers-reduced-motion:reduce){button.on{box-shadow:none}}
 </style>
 </head>
@@ -73,10 +117,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
     <h1>KLANGBILD</h1>
     <button id="bPause" type="button">⏸ Pause</button>
     <button id="bReset" type="button">↺ Neu</button>
-    <button id="bW" type="button" class="on">dB(A)</button>
-    <button id="bT" type="button" class="on">Schnell</button>
-    <div class="kal">Kalibrierung <button id="kMinus" type="button" aria-label="Kalibrierung minus 1 dB">−</button><b id="kVal">±0 dB</b><button id="kPlus" type="button" aria-label="Kalibrierung plus 1 dB">+</button></div>
-    <button id="bFull" type="button">⛶ Vollbild</button>
+    <div class="einst">
+      <button id="bW" type="button" class="on">dB(A)</button>
+      <button id="bT" type="button" class="on">Schnell</button>
+      <div class="kal"><span class="kt">Kalibrierung</span> <button id="kMinus" type="button" aria-label="Kalibrierung minus 1 dB">−</button><b id="kVal">±0 dB</b><button id="kPlus" type="button" aria-label="Kalibrierung plus 1 dB">+</button></div>
+      <button id="bFull" type="button">⛶ Vollbild</button>
+    </div>
   </header>
   <div id="main">
     <div class="card"><h2>LAUTSTÄRKE</h2><canvas id="cGauge"></canvas></div>
@@ -102,7 +148,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   <h2>KLANGBILD</h2>
   <p>Zeigt live, was im Raum zu hören ist: Lautstärke in Dezibel, Bass, Mitten und Höhen und das ganze Spektrum.</p>
   <button id="go" type="button">▶ MESSEN STARTEN</button>
-  <p class="klein">Beim ersten Start fragt das Tablet, ob die Seite das Mikrofon benutzen darf: bitte „Zulassen“.<br>
+  <p class="klein">Beim ersten Start fragt das Gerät, ob die Seite das Mikrofon benutzen darf: bitte „Zulassen“.<br>
   Es wird nichts aufgenommen und nichts verschickt. Der Klang wird nur auf dem Tablet ausgewertet.</p>
   <p id="err" hidden></p>
 </div>
@@ -457,13 +503,20 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
     var d = document.documentElement;
     try {
       if (!document.fullscreenElement && d.requestFullscreen) {
-        d.requestFullscreen().then(function () { try { if (screen.orientation && screen.orientation.lock) { screen.orientation.lock("landscape").then(null, function () {}); } } catch (e2) {} }, function () {});
+        d.requestFullscreen().then(function () {
+          // Querformat nur auf Tablets festhalten; Handys dürfen auch hochkant bleiben
+          var tablet = Math.min(screen.width, screen.height) >= 600;
+          try { if (tablet && screen.orientation && screen.orientation.lock) { screen.orientation.lock("landscape").then(null, function () {}); } } catch (e2) {}
+        }, function () {});
       } else if (document.exitFullscreen) { document.exitFullscreen().then(null, function () {}); }
     } catch (e3) {}
   });
 
   // Service Worker: macht Klangbild installierbar und offline startbar (nur über https)
   try { if ("serviceWorker" in navigator && window.isSecureContext) { navigator.serviceWorker.register("sw.js").then(null, function () {}); } } catch (e6) {}
+
+  // Kein Vollbild möglich (z. B. iPhone)? Dann den Knopf ausblenden.
+  if (!document.documentElement.requestFullscreen) { $("bFull").hidden = true; }
 
   zeigeEinst();
   zeichneRing(null, 0); zeichneBaender(null, 0); zeichneVerlauf(0); zeichneSpektrum(0, 0);
