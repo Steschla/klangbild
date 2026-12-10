@@ -92,7 +92,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
         <div class="st hoe"><span>HÖHEN MAX / Ø</span><b id="sHoe">–</b> <small>dB</small></div>
       </div>
       <div id="histBox"><canvas id="cHist"></canvas>
-        <div id="leg"><span><i style="background:#3cc8f0"></i>Gesamt</span><span><i style="background:#4f8bff"></i>Bass</span><span><i style="background:#7cf0d8"></i>Höhen</span></div></div>
+        <div id="leg"><span><i style="background:#ffffff"></i>Gesamt</span><span><i style="background:#4f8bff"></i>Bass</span><span><i style="background:#7cf0d8"></i>Höhen</span></div></div>
     </div>
   </div>
   <div class="card"><h2>SPEKTRUM · 30 Hz bis 16 kHz</h2><canvas id="cSpec"></canvas></div>
@@ -272,10 +272,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
       var px = pad + 22 + (hist[i].t - t0) / (t1 - t0) * iw, py = yv(hist[i].l);
       if (i === 0) { x.moveTo(px, py); } else { x.lineTo(px, py); }
     }
-    x.strokeStyle = "#3cc8f0"; x.lineWidth = 2; x.shadowColor = "#3cc8f0"; x.shadowBlur = 8; x.stroke(); x.shadowBlur = 0;
+    x.strokeStyle = "#ffffff"; x.lineWidth = 2; x.shadowColor = "rgba(255,255,255,.7)"; x.shadowBlur = 8; x.stroke(); x.shadowBlur = 0;
     x.lineTo(pad + 22 + (hist[hist.length - 1].t - t0) / (t1 - t0) * iw, pad + ih);
     x.lineTo(pad + 22 + (hist[0].t - t0) / (t1 - t0) * iw, pad + ih); x.closePath();
-    var gr = x.createLinearGradient(0, pad, 0, pad + ih); gr.addColorStop(0, "rgba(60,200,240,.28)"); gr.addColorStop(1, "rgba(60,200,240,0)");
+    var gr = x.createLinearGradient(0, pad, 0, pad + ih); gr.addColorStop(0, "rgba(255,255,255,.16)"); gr.addColorStop(1, "rgba(255,255,255,0)");
     x.fillStyle = gr; x.fill();
   }
 
