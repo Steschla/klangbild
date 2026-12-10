@@ -42,7 +42,10 @@ button.on{border-color:var(--cyan);box-shadow:0 0 12px rgba(60,200,240,.35);colo
 .card h2{position:absolute;top:9px;left:13px;font-size:11px;letter-spacing:.22em;color:var(--dim);font-weight:400;z-index:1}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #right{display:grid;grid-template-rows:auto minmax(0,1fr)}
-#stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:30px 12px 6px}
+#stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:30px 12px 6px}
+.st.bass span{color:#4f8bff}.st.hoe span{color:#7cf0d8}
+#leg{position:absolute;top:2px;right:14px;font-size:11px;color:var(--dim);display:flex;gap:10px}
+#leg i{display:inline-block;width:12px;height:2px;vertical-align:middle;margin-right:4px}
 .st{border:1px solid rgba(60,200,240,.16);border-radius:9px;padding:5px 9px;background:rgba(5,15,24,.5)}
 .st span{display:block;font-size:11px;letter-spacing:.12em;color:var(--dim)}
 .st b{font-size:22px;font-weight:600;white-space:nowrap}
@@ -83,10 +86,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
       <div id="stats">
         <div class="st"><span>MAXIMUM</span><b id="sMax">–</b> <small>dB</small></div>
         <div class="st"><span>MINIMUM</span><b id="sMin">–</b> <small>dB</small></div>
-        <div class="st"><span>MITTEL (ENERGIE)</span><b id="sAvg">–</b> <small>dB</small></div>
+        <div class="st"><span>MITTEL</span><b id="sAvg">–</b> <small>dB</small></div>
         <div class="st"><span>SPITZE</span><b id="sPk">–</b> <small>dB</small></div>
+        <div class="st bass"><span>BASS MAX / Ø</span><b id="sBass">–</b> <small>dB</small></div>
+        <div class="st hoe"><span>HÖHEN MAX / Ø</span><b id="sHoe">–</b> <small>dB</small></div>
       </div>
-      <div id="histBox"><canvas id="cHist"></canvas></div>
+      <div id="histBox"><canvas id="cHist"></canvas>
+        <div id="leg"><span><i style="background:#3cc8f0"></i>Gesamt</span><span><i style="background:#4f8bff"></i>Bass</span><span><i style="background:#7cf0d8"></i>Höhen</span></div></div>
     </div>
   </div>
   <div class="card"><h2>SPEKTRUM · 30 Hz bis 16 kHz</h2><canvas id="cSpec"></canvas></div>
@@ -123,6 +129,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   var running = false, paused = false, wake = null, last = 0;
   var pw = null, bandPw = [null, null, null], peakPw = 0, peakShow = -1, peakShowT = 0;
   var maxL = -1, minL = 999, sumE = 0, tE = 0, startT = 0;
+  var bMax = [-1, -1, -1], bSum = [0, 0, 0];   // Statistik je Band (Bass, Mitten, Höhen)
+  var specLv = [];                              // geglättete Spektrum-Pegel in dB
   var hist = [], histT = 0, specPeak = [];
   var BANDS = [
     { name: "BASS", sub: "20–250 Hz", lo: 20, hi: 250, col: "#4f8bff" },
@@ -163,7 +171,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   function zeichneRing(l, pk) {
     var c = fit($("cGauge")), x = c.x, w = c.w, h = c.h;
     x.clearRect(0, 0, w, h);
-    var R = Math.min(w * 0.42, (h - 34) * 0.5), cx = w / 2, cy = 26 + (h - 26) / 2 + R * 0.08;
+    // Größe so wählen, dass die Skalenzahlen (bei 1,32 × R) seitlich, oben (unter der Überschrift) und unten ins Feld passen
+    var KOPF = 34, RAND = 18;
+    var R = Math.max(30, Math.min((w / 2 - RAND - 12) / 1.32, (h - KOPF - RAND - 14) / (1.32 + 0.94)));
+    var cx = w / 2, frei = h - KOPF - RAND - 14 - R * (1.32 + 0.94);
+    var cy = KOPF + 7 + R * 1.32 + Math.max(0, frei) / 2;
     var i, a, zonen = [[G_MIN, 70, "rgba(60,200,240,.18)"], [70, 85, "rgba(255,194,74,.22)"], [85, G_MAX, "rgba(255,93,108,.22)"]];
     x.lineCap = "butt";
     for (i = 0; i < zonen.length; i++) {
@@ -246,6 +258,15 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
     }
     if (hist.length < 2) { return; }
     var t1 = now, t0 = now - 60000;
+    // Bass und Höhen als dünne Linien
+    [["b", "rgba(79,139,255,.85)"], ["h", "rgba(124,240,216,.85)"]].forEach(function (z) {
+      x.beginPath();
+      for (var q = 0; q < hist.length; q++) {
+        var qx = pad + 22 + (hist[q].t - t0) / (t1 - t0) * iw, qy = yv(hist[q][z[0]]);
+        if (q === 0) { x.moveTo(qx, qy); } else { x.lineTo(qx, qy); }
+      }
+      x.strokeStyle = z[1]; x.lineWidth = 1.2; x.stroke();
+    });
     x.beginPath();
     for (i = 0; i < hist.length; i++) {
       var px = pad + 22 + (hist[i].t - t0) / (t1 - t0) * iw, py = yv(hist[i].l);
@@ -259,9 +280,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   }
 
   // ---------- Spektrum ----------
-  var F_LO = 30, F_HI = 16000, S_LO = -100, S_HI = -15;
+  // Spektrum in denselben Dezibel wie die Anzeige (Anteil jedes Balkens am Gesamtpegel), Skala 0–80 dB
+  var F_LO = 30, F_HI = 16000, S_LO = 0, S_HI = 80;
   function fx(f, x0, iw) { return x0 + Math.log(f / F_LO) / Math.log(F_HI / F_LO) * iw; }
-  function zeichneSpektrum(now, dt) {
+  function zeichneSpektrum(now, dt, ms, pu, a) {
     var c = fit($("cSpec")), x = c.x, w = c.w, h = c.h, i;
     x.clearRect(0, 0, w, h);
     var x0 = 14, iw = w - 28, top = 34, ih = h - top - 26;
@@ -276,14 +298,22 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
       x.strokeStyle = "rgba(60,200,240,.12)"; x.lineWidth = 1; x.beginPath(); x.moveTo(mx, top); x.lineTo(mx, top + ih); x.stroke();
       x.fillText(marken[i] >= 1000 ? (marken[i] / 1000) + " kHz" : marken[i] + " Hz", mx, top + ih + 6);
     }
-    if (!freq || !running) { return; }
+    x.textAlign = "right"; x.textBaseline = "middle";
+    for (i = 20; i < S_HI; i += 20) {
+      var gy = top + ih - (i - S_LO) / (S_HI - S_LO) * ih;
+      x.strokeStyle = "rgba(60,200,240,.07)"; x.beginPath(); x.moveTo(x0, gy); x.lineTo(x0 + iw, gy); x.stroke();
+      x.fillText(i + " dB", x0 + iw, gy - 7);
+    }
+    if (!freq || !running || !pu) { return; }
     var n = Math.max(24, Math.min(96, Math.floor(iw / 11))), bw = iw / n;
-    if (specPeak.length !== n) { specPeak = []; for (i = 0; i < n; i++) { specPeak.push(0); } }
+    if (specPeak.length !== n) { specPeak = []; specLv = []; for (i = 0; i < n; i++) { specPeak.push(0); specLv.push(null); } }
     for (i = 0; i < n; i++) {
       var f1 = F_LO * Math.pow(F_HI / F_LO, i / n), f2 = F_LO * Math.pow(F_HI / F_LO, (i + 1) / n);
-      var k1 = Math.max(1, Math.floor(f1 / binHz)), k2 = Math.max(k1, Math.min(freq.length - 1, Math.ceil(f2 / binHz))), m = -200, k;
-      for (k = k1; k <= k2; k++) { if (freq[k] > m) { m = freq[k]; } }
-      var v = Math.max(0, Math.min(1, (m - S_LO) / (S_HI - S_LO)));
+      var k1 = Math.max(1, Math.round(f1 / binHz)), k2 = Math.max(k1, Math.min(freq.length - 1, Math.round(f2 / binHz) - 1)), sp = 0, k;
+      for (k = k1; k <= k2; k++) { if (isFinite(freq[k])) { sp += Math.pow(10, freq[k] / 10); } }   // ungewichtet, wie die Bass/Mitten/Höhen-Balken
+      var lvl = dB(ms * sp / pu) + offset();
+      specLv[i] = specLv[i] === null ? lvl : specLv[i] + (lvl - specLv[i]) * Math.min(1, a * 2);
+      var v = Math.max(0, Math.min(1, (specLv[i] - S_LO) / (S_HI - S_LO)));
       specPeak[i] = Math.max(v, specPeak[i] - dt * 0.35);
       var bx = x0 + i * bw, bh = v * ih, fz = (f1 + f2) / 2;
       var col = fz < 250 ? "#4f8bff" : (fz < 4000 ? "#3cc8f0" : "#7cf0d8");
@@ -325,15 +355,18 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
     if (now - startT > 1000) {
       if (L > maxL) { maxL = L; } if (L < minL) { minL = L; }
       sumE += inst * dt; tE += dt; if (mx > peakPw) { peakPw = mx; }
+      for (j = 0; j < 3; j++) { if (lv[j] > bMax[j]) { bMax[j] = lv[j]; } bSum[j] += (pu > 0 ? ms * pb[j] / pu : 0) * dt; }
     }
-    if (now - histT > 100) { hist.push({ t: now, l: L }); histT = now; while (hist.length && hist[0].t < now - 60000) { hist.shift(); } }
+    if (now - histT > 100) { hist.push({ t: now, l: L, b: lv[0], h: lv[2] }); histT = now; while (hist.length && hist[0].t < now - 60000) { hist.shift(); } }
+    $("sBass").textContent = tE > 0 ? zahl(bMax[0]) + " / " + zahl(dB(bSum[0] / tE) + offset()) : "–";
+    $("sHoe").textContent = tE > 0 ? zahl(bMax[2]) + " / " + zahl(dB(bSum[2] / tE) + offset()) : "–";
     $("sMax").textContent = zahl(maxL); $("sMin").textContent = minL > 900 ? "–" : zahl(minL);
     $("sAvg").textContent = tE > 0 ? zahl(dB(sumE / tE) + offset()) : "–";
     $("sPk").textContent = peakPw > 0 ? zahl(20 * Math.log(peakPw) / Math.LN10 + offset()) : "–";
     zeichneRing(L, peakShow);
     zeichneBaender(lv, now);
     zeichneVerlauf(now);
-    zeichneSpektrum(now, dt);
+    zeichneSpektrum(now, dt, ms, pu, a);
   }
 
   function fehler(t) { var e = $("err"); e.textContent = t; e.hidden = false; }
@@ -390,7 +423,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   }
   function zuruecksetzen() {
     maxL = -1; minL = 999; sumE = 0; tE = 0; peakPw = 0; hist = []; startT = performance.now(); pw = null; bandPw = [null, null, null];
-    ["sMax", "sMin", "sAvg", "sPk"].forEach(function (id) { $(id).textContent = "–"; });
+    bMax = [-1, -1, -1]; bSum = [0, 0, 0]; specLv = []; specPeak = [];
+    ["sMax", "sMin", "sAvg", "sPk", "sBass", "sHoe"].forEach(function (id) { $(id).textContent = "–"; });
   }
   function wachHalten() {
     try { if (navigator.wakeLock && document.visibilityState === "visible") { navigator.wakeLock.request("screen").then(function (w) { wake = w; }, function () {}); } } catch (e) {}
