@@ -167,7 +167,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
     if (g0 && typeof g0 === "object") {
       if (typeof g0.kal === "number" && isFinite(g0.kal)) { S.kal = Math.max(-40, Math.min(40, Math.round(g0.kal))); }
       if (typeof g0.wA === "boolean") { S.wA = g0.wA; }
-      if (typeof g0.fast === "boolean") { S.fast = g0.fast; }
+      // "Schnell / Langsam" wird absichtlich nicht übernommen: Die App startet immer mit "Schnell".
     }
   } catch (e0) {}
   function save() { try { localStorage.setItem("klangbild", JSON.stringify(S)); } catch (e1) {} }
