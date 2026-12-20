@@ -14,7 +14,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;600&display=swap" rel="stylesheet">
 <!-- Klangbild – gebaut von Daniel (Werkstatt) für Stefan, 09.12.2026.
-     Alles läuft nur im Browser des Tablets: Es wird nichts aufgenommen, gespeichert oder verschickt. -->
+     Alles läuft nur im Browser des Tablets: Es wird kein Ton aufgenommen und nichts verschickt.
+     "Speichern" legt auf Wunsch ein Bild der Pegel-Kurven (letzte 3 Minuten) auf dem Gerät ab. -->
 <style>
 /* VOICE: ruhig, technisch, wie AURA.  IDEA: ein Messgerät-Panel auf dunklem Glas.
    PICTURE: großer Dezibel-Ring links, Bass/Mitten/Höhen in der Mitte, Spektrum unten über die ganze Breite.
@@ -117,6 +118,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
     <h1>KLANGBILD</h1>
     <button id="bPause" type="button">⏸ Pause</button>
     <button id="bReset" type="button">↺ Neu</button>
+    <button id="bSave" type="button" title="Kurven der letzten 3 Minuten als Bild speichern">💾 Speichern</button>
     <div class="einst">
       <button id="bW" type="button" class="on">dB(A)</button>
       <button id="bT" type="button" class="on">Schnell</button>
@@ -304,25 +306,101 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
     }
     if (hist.length < 2) { return; }
     var t1 = now, t0 = now - 60000;
+    // Gemerkt werden 3 Minuten (zum Speichern), angezeigt nur die letzten 60 Sekunden
+    var v60 = hist.filter(function (p) { return p.t >= t0; });
+    if (v60.length < 2) { return; }
     // Bass und Höhen als dünne Linien
     [["b", "rgba(79,139,255,.85)"], ["h", "rgba(124,240,216,.85)"]].forEach(function (z) {
       x.beginPath();
-      for (var q = 0; q < hist.length; q++) {
-        var qx = pad + 22 + (hist[q].t - t0) / (t1 - t0) * iw, qy = yv(hist[q][z[0]]);
+      for (var q = 0; q < v60.length; q++) {
+        var qx = pad + 22 + (v60[q].t - t0) / (t1 - t0) * iw, qy = yv(v60[q][z[0]]);
         if (q === 0) { x.moveTo(qx, qy); } else { x.lineTo(qx, qy); }
       }
       x.strokeStyle = z[1]; x.lineWidth = 1.2; x.stroke();
     });
     x.beginPath();
-    for (i = 0; i < hist.length; i++) {
-      var px = pad + 22 + (hist[i].t - t0) / (t1 - t0) * iw, py = yv(hist[i].l);
+    for (i = 0; i < v60.length; i++) {
+      var px = pad + 22 + (v60[i].t - t0) / (t1 - t0) * iw, py = yv(v60[i].l);
       if (i === 0) { x.moveTo(px, py); } else { x.lineTo(px, py); }
     }
     x.strokeStyle = "#ffffff"; x.lineWidth = 2; x.shadowColor = "rgba(255,255,255,.7)"; x.shadowBlur = 8; x.stroke(); x.shadowBlur = 0;
-    x.lineTo(pad + 22 + (hist[hist.length - 1].t - t0) / (t1 - t0) * iw, pad + ih);
-    x.lineTo(pad + 22 + (hist[0].t - t0) / (t1 - t0) * iw, pad + ih); x.closePath();
+    x.lineTo(pad + 22 + (v60[v60.length - 1].t - t0) / (t1 - t0) * iw, pad + ih);
+    x.lineTo(pad + 22 + (v60[0].t - t0) / (t1 - t0) * iw, pad + ih); x.closePath();
     var gr = x.createLinearGradient(0, pad, 0, pad + ih); gr.addColorStop(0, "rgba(255,255,255,.16)"); gr.addColorStop(1, "rgba(255,255,255,0)");
     x.fillStyle = gr; x.fill();
+  }
+
+  // ---------- Kurven speichern (Bild der letzten 3 Minuten) ----------
+  var SPEICHER_MS = 180000;
+  function zwei(n) { return (n < 10 ? "0" : "") + n; }
+  function uhr(d) { var t = new Date(d); return zwei(t.getHours()) + ":" + zwei(t.getMinutes()) + ":" + zwei(t.getSeconds()); }
+  function datum(d) { var t = new Date(d); return zwei(t.getDate()) + "." + zwei(t.getMonth() + 1) + "." + t.getFullYear(); }
+  function dateiName(d) {
+    var t = new Date(d);
+    return "Klangbild_" + t.getFullYear() + "-" + zwei(t.getMonth() + 1) + "-" + zwei(t.getDate()) + "_" + zwei(t.getHours()) + "-" + zwei(t.getMinutes()) + "-" + zwei(t.getSeconds()) + ".png";
+  }
+  function kurvenBild(daten) {
+    var W = 1600, H = 900, li = 90, re = 40, ob = 190, un = 90, iw = W - li - re, ih = H - ob - un;
+    var c = document.createElement("canvas"); c.width = W; c.height = H;
+    var x = c.getContext("2d"), i, lo = 20, hi = 110;
+    var t1 = daten[daten.length - 1].d, t0 = t1 - SPEICHER_MS;
+    function xv(d) { return li + (d - t0) / SPEICHER_MS * iw; }
+    function yv(v) { return ob + ih - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * ih; }
+    x.fillStyle = "#050b12"; x.fillRect(0, 0, W, H);
+    // Kopf: Titel, Zeitraum und Werte genau für die gezeigten Kurven
+    var max = -999, min = 999, sum = 0;
+    for (i = 0; i < daten.length; i++) { var l = daten[i].l; if (l > max) { max = l; } if (l < min) { min = l; } sum += Math.pow(10, l / 10); }
+    var einheit = S.wA ? "dB(A)" : "dB(Z)";
+    x.textBaseline = "alphabetic"; x.textAlign = "left";
+    x.fillStyle = "#3cc8f0"; x.font = font(44, true); x.fillText("KLANGBILD", li, 70);
+    x.fillStyle = "#d6f3ff"; x.font = font(28);
+    x.fillText(datum(t1) + "  ·  " + uhr(daten[0].d) + " bis " + uhr(t1) + " Uhr", li, 118);
+    x.fillText("Maximum " + zahl(max) + "  ·  Minimum " + zahl(min) + "  ·  Mittel " + zahl(dB(sum / daten.length)) + " " + einheit, li, 160);
+    x.textAlign = "right"; x.font = font(26, true);
+    x.fillStyle = "#ffffff"; x.fillText("— Gesamt", W - re - 300, 70);
+    x.fillStyle = "#4f8bff"; x.fillText("— Bass", W - re - 160, 70);
+    x.fillStyle = "#7cf0d8"; x.fillText("— Höhen", W - re, 70);
+    // Raster: dB links, Zeit unten (alle 30 Sekunden)
+    x.font = font(22); x.lineWidth = 1; x.textBaseline = "middle";
+    for (i = lo; i <= hi; i += 10) {
+      x.strokeStyle = i === 70 ? "rgba(255,194,74,.45)" : (i === 80 ? "rgba(255,194,74,.3)" : "rgba(60,200,240,.16)");
+      x.beginPath(); x.moveTo(li, yv(i)); x.lineTo(W - re, yv(i)); x.stroke();
+      x.fillStyle = "#6f97ab"; x.textAlign = "right"; x.fillText(String(i), li - 14, yv(i));
+    }
+    x.textAlign = "center"; x.textBaseline = "top";
+    for (i = 0; i <= SPEICHER_MS; i += 30000) {
+      var gx = xv(t0 + i);
+      x.strokeStyle = "rgba(60,200,240,.16)"; x.beginPath(); x.moveTo(gx, ob); x.lineTo(gx, ob + ih); x.stroke();
+      x.fillStyle = "#6f97ab"; x.fillText(uhr(t0 + i), Math.min(gx, W - re - 40), ob + ih + 16);
+    }
+    // Kurven; nach einer Pause (Lücke über 1 Sekunde) neu ansetzen statt quer zu verbinden
+    [["b", "#4f8bff", 2], ["h", "#7cf0d8", 2], ["l", "#ffffff", 3]].forEach(function (z) {
+      x.beginPath();
+      for (var q = 0; q < daten.length; q++) {
+        var qx = xv(daten[q].d), qy = yv(daten[q][z[0]]);
+        if (q === 0 || daten[q].d - daten[q - 1].d > 1000) { x.moveTo(qx, qy); } else { x.lineTo(qx, qy); }
+      }
+      x.strokeStyle = z[1]; x.lineWidth = z[2]; x.lineJoin = "round"; x.stroke();
+    });
+    return c;
+  }
+  var meldeUhr = 0;
+  function melde(text) {
+    $("bSave").textContent = text; clearTimeout(meldeUhr);
+    meldeUhr = setTimeout(function () { $("bSave").textContent = "💾 Speichern"; }, 2500);
+  }
+  function speichern() {
+    if (hist.length < 2) { melde("Noch keine Kurve"); return; }
+    var ende = hist[hist.length - 1].d;
+    var daten = hist.filter(function (p) { return p.d >= ende - SPEICHER_MS; });
+    kurvenBild(daten).toBlob(function (blob) {
+      if (!blob) { melde("Ging nicht"); return; }
+      var url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = dateiName(ende);
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+      melde("✓ Gespeichert");
+    }, "image/png");
   }
 
   // ---------- Spektrum ----------
@@ -403,7 +481,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
       sumE += inst * dt; tE += dt; if (mx > peakPw) { peakPw = mx; }
       for (j = 0; j < 3; j++) { if (lv[j] > bMax[j]) { bMax[j] = lv[j]; } bSum[j] += (pu > 0 ? ms * pb[j] / pu : 0) * dt; }
     }
-    if (now - histT > 100) { hist.push({ t: now, l: L, b: lv[0], h: lv[2] }); histT = now; while (hist.length && hist[0].t < now - 60000) { hist.shift(); } }
+    if (now - histT > 100) { hist.push({ t: now, d: Date.now(), l: L, b: lv[0], h: lv[2] }); histT = now; while (hist.length && hist[0].t < now - SPEICHER_MS) { hist.shift(); } }
     $("sBass").textContent = tE > 0 ? zahl(bMax[0]) + " / " + zahl(dB(bSum[0] / tE) + offset()) : "–";
     $("sHoe").textContent = tE > 0 ? zahl(bMax[2]) + " / " + zahl(dB(bSum[2] / tE) + offset()) : "–";
     $("sMax").textContent = zahl(maxL); $("sMin").textContent = minL > 900 ? "–" : zahl(minL);
@@ -495,6 +573,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
     if (!paused) { paused = true; mikroAus(); zeigePause(); } else { mikroAn(function () {}); }
   });
   $("bReset").addEventListener("click", zuruecksetzen);
+  $("bSave").addEventListener("click", speichern);
   $("bW").addEventListener("click", function () { S.wA = !S.wA; save(); zeigeEinst(); zuruecksetzen(); });
   $("bT").addEventListener("click", function () { S.fast = !S.fast; save(); zeigeEinst(); });
   $("kMinus").addEventListener("click", function () { S.kal = Math.max(-40, S.kal - 1); save(); zeigeEinst(); });
